@@ -21,4 +21,48 @@ public final class OracleRepository {
     private OracleReward pick(List<OracleReward> all,int streak,Random r){List<OracleReward> pool=streak>=40?all.stream().filter(OracleReward::isTopTier).toList():all; if(pool.isEmpty()) throw new IllegalStateException("Relicary lacks a legendary/divine reward"); double bonus=streak*1.5, total=0;for(OracleReward x:pool)total+=x.weight()+(x.isTopTier()?bonus:0);double roll=r.nextDouble()*total;for(OracleReward x:pool){roll-=x.weight()+(x.isTopTier()?bonus:0);if(roll<=0)return x;}return pool.getLast();}
     public List<String> claim(UUID id,long claim) { try(Connection c=connect();PreparedStatement q=c.prepareStatement("SELECT commands FROM drakes_oracle_pending_claims WHERE id=? AND uuid=? AND claimed_at IS NULL")){q.setLong(1,claim);q.setString(2,id.toString());ResultSet r=q.executeQuery();if(!r.next())return List.of();String raw=r.getString(1);try(PreparedStatement u=c.prepareStatement("UPDATE drakes_oracle_pending_claims SET claimed_at=CURRENT_TIMESTAMP WHERE id=?")){u.setLong(1,claim);u.executeUpdate();}return raw.isEmpty()?List.of():List.of(raw.split("\u001f",-1));}catch(SQLException e){throw new IllegalStateException(e);} }
     public List<List<String>> claimAll(UUID id) { List<Long> ids=new ArrayList<>(); try(Connection c=connect();PreparedStatement p=c.prepareStatement("SELECT id FROM drakes_oracle_pending_claims WHERE uuid=? AND claimed_at IS NULL ORDER BY id")){p.setString(1,id.toString());ResultSet r=p.executeQuery();while(r.next())ids.add(r.getLong(1));}catch(SQLException e){throw new IllegalStateException(e);} return ids.stream().map(claim->claim(id,claim)).toList(); }
+
+    public synchronized boolean exchange(UUID id, Map<String, Integer> costs, String outputRelicary, int outputAmount) {
+        if (costs == null || costs.isEmpty() || outputRelicary == null || outputRelicary.isBlank() || outputAmount <= 0) {
+            throw new IllegalArgumentException("Invalid exchange recipe");
+        }
+        try (Connection c = connect()) {
+            c.setAutoCommit(false);
+            try {
+                for (Map.Entry<String, Integer> entry : costs.entrySet()) {
+                    String reqId = entry.getKey();
+                    int reqAmt = entry.getValue() == null ? 0 : entry.getValue();
+                    if (reqAmt <= 0) {
+                        throw new IllegalArgumentException("Invalid cost amount for " + reqId);
+                    }
+                    try (PreparedStatement deb = c.prepareStatement(
+                            "UPDATE drakes_oracle_keys SET balance = balance - ? WHERE uuid = ? AND relicary_id = ? AND balance >= ?")) {
+                        deb.setInt(1, reqAmt);
+                        deb.setString(2, id.toString());
+                        deb.setString(3, reqId);
+                        deb.setInt(4, reqAmt);
+                        if (deb.executeUpdate() != 1) {
+                            c.rollback();
+                            return false;
+                        }
+                    }
+                }
+                try (PreparedStatement cred = c.prepareStatement(
+                        "INSERT INTO drakes_oracle_keys(uuid, relicary_id, balance) VALUES(?,?,?) "
+                                + "ON CONFLICT(uuid, relicary_id) DO UPDATE SET balance = balance + excluded.balance")) {
+                    cred.setString(1, id.toString());
+                    cred.setString(2, outputRelicary);
+                    cred.setInt(3, outputAmount);
+                    cred.executeUpdate();
+                }
+                c.commit();
+                return true;
+            } catch (Exception e) {
+                c.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }

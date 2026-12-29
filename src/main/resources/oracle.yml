@@ -65,7 +65,45 @@ key-sources:
     keys: 1
   bosses:
     enabled: true
-    name-contains: [jefe, boss, titan, "titÃ¡n", hidra, minotauro, cerbero, kraken, dragon, "dragÃ³n", wither]
+    # Solo cuentan jefes reales marcados por plugins (PDC o scoreboard tags); nunca nombres custom de nametag.
+    pdc-keys:
+      - "drakesbosses:boss_type"
+      - "odysseia:boss_type"
+    scoreboard-tags:
+      - "MSC_ArmorStandBoss"
+      - "MSC_DioBoss"
+      - "MSC_Herobrine"
+      - "MSC_Kinger"
+      - "MSC_Malenia"
+      - "MSC_NixBoss"
+      - "MSC_Radahn"
+      - "MSC_WitherStorm"
+      - "msc_jackstar_boss"
+      - "MSC_Mahoraga"
+      - "MSC_Garou"
     chance: 1.0
     relicary: hefesto
     keys: 1
+
+# Recetas de canje para /oraculo canjear (ejecutadas en una sola transaccion atomica).
+exchanges:
+  atenea:
+    name: "Forjar 1x Sabiduria de Atenea"
+    output: atenea
+    output-amount: 1
+    cost:
+      hercules: 20
+  zeus:
+    name: "Forjar 1x Rayo del Olimpo (Zeus)"
+    output: zeus
+    output-amount: 1
+    cost:
+      atenea: 5
+      hefesto: 5
+  titanes:
+    name: "Forjar 1x Lagrima del Caos (Titanes)"
+    output: titanes
+    output-amount: 1
+    cost:
+      zeus: 3
+      hefesto: 10

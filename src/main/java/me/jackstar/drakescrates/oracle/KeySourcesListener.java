@@ -1,8 +1,10 @@
 package me.jackstar.drakescrates.oracle;
 
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -11,8 +13,10 @@ import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Method;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.logging.Level;
 
 /**
@@ -105,18 +109,39 @@ public final class KeySourcesListener implements Listener {
 
     // ---------------------------------------------------------------- jefes
 
+    static final List<String> DEFAULT_BOSS_PDC_KEYS = List.of(
+            "drakesbosses:boss_type",
+            "odysseia:boss_type"
+    );
+
+    static final List<String> DEFAULT_BOSS_SCOREBOARD_TAGS = List.of(
+            "MSC_ArmorStandBoss",
+            "MSC_DioBoss",
+            "MSC_Herobrine",
+            "MSC_Kinger",
+            "MSC_Malenia",
+            "MSC_NixBoss",
+            "MSC_Radahn",
+            "MSC_WitherStorm",
+            "msc_jackstar_boss",
+            "MSC_Mahoraga",
+            "MSC_Garou"
+    );
+
     @org.bukkit.event.EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBossDeath(EntityDeathEvent event) {
         ConfigurationSection s = sources();
         if (s == null || !s.getBoolean("bosses.enabled", true)) return;
-        Player killer = event.getEntity().getKiller();
+        LivingEntity entity = event.getEntity();
+        Player killer = entity.getKiller();
         if (killer == null) return;
-        String nombre = event.getEntity().getCustomName();
-        if (nombre == null) return;
-        String plano = org.bukkit.ChatColor.stripColor(nombre).toLowerCase(Locale.ROOT);
-        List<String> palabras = s.getStringList("bosses.name-contains");
-        boolean esJefe = palabras.stream().anyMatch(p -> p != null && !p.isBlank() && plano.contains(p.toLowerCase(Locale.ROOT)));
-        if (!esJefe) return;
+        List<String> pdcKeys = s.isList("bosses.pdc-keys")
+                ? s.getStringList("bosses.pdc-keys")
+                : DEFAULT_BOSS_PDC_KEYS;
+        List<String> tags = s.isList("bosses.scoreboard-tags")
+                ? s.getStringList("bosses.scoreboard-tags")
+                : DEFAULT_BOSS_SCOREBOARD_TAGS;
+        if (!isPluginBoss(entity, pdcKeys, tags)) return;
         double chance = s.getDouble("bosses.chance", 1.0);
         if (Math.random() > chance) return;
         String relicary = s.getString("bosses.relicary", "hefesto").toLowerCase(Locale.ROOT);
@@ -126,7 +151,36 @@ public final class KeySourcesListener implements Listener {
         } catch (RuntimeException e) {
             return;
         }
-        plugin.getLogger().info("[Oraculo] +" + amount + " llave(s) " + relicary + " a " + killer.getName() + " por derrotar a " + plano);
+        String label = entity.getCustomName() != null
+                ? org.bukkit.ChatColor.stripColor(entity.getCustomName())
+                : entity.getType().name();
+        plugin.getLogger().info("[Oraculo] +" + amount + " llave(s) " + relicary + " a " + killer.getName() + " por derrotar a " + label);
         killer.sendMessage("§6[Oracle] §aThe boss dropped §e" + amount + " §akey(s) for §e" + relicary + "§a. Open it with §f/oraculo§a.");
+    }
+
+    static boolean isPluginBoss(LivingEntity entity, List<String> allowedPdcKeys, List<String> allowedTags) {
+        if (entity == null) return false;
+        Set<String> pdcKeys = new HashSet<>();
+        for (NamespacedKey key : entity.getPersistentDataContainer().getKeys()) {
+            pdcKeys.add(key.toString().toLowerCase(Locale.ROOT));
+        }
+        return isPluginBoss(pdcKeys, entity.getScoreboardTags(), allowedPdcKeys, allowedTags);
+    }
+
+    static boolean isPluginBoss(Set<String> entityPdcKeys, Set<String> entityTags,
+                                List<String> allowedPdcKeys, List<String> allowedTags) {
+        if (entityPdcKeys != null && allowedPdcKeys != null) {
+            for (String raw : allowedPdcKeys) {
+                if (raw == null || raw.isBlank()) continue;
+                String normalized = raw.trim().toLowerCase(Locale.ROOT);
+                if (entityPdcKeys.contains(normalized)) return true;
+            }
+        }
+        if (entityTags != null && allowedTags != null) {
+            for (String tag : allowedTags) {
+                if (tag != null && !tag.isBlank() && entityTags.contains(tag.trim())) return true;
+            }
+        }
+        return false;
     }
 }

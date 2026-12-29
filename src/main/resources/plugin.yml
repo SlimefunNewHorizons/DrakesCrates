@@ -12,7 +12,7 @@ commands:
     aliases: [crate, c, cratesmenu]
   oraculo:
     description: Opens the Oracle and the Olympus Relicaries
-    usage: /oraculo [givekey|takekey|setpity|reclamar|reload]
+    usage: /oraculo [canjear|reclamar|givekey|takekey|setpity|reload]
     aliases: [relicarios, oraculos]
   drakescrates:
     description: DrakesCrates administration command
