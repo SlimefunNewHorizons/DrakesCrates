@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -113,6 +114,11 @@ public final class OracleGuiService implements Listener {
     public void click(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
         InventoryHolder holder = e.getView().getTopInventory().getHolder();
+        if (holder instanceof PreviewHolder) {
+            // The preview is read-only: a click here must never spend a key.
+            e.setCancelled(true);
+            return;
+        }
         if (holder instanceof Holder) {
             e.setCancelled(true);
             if (!OracleModality.isSlimefunWorld(p.getWorld().getName())) {
@@ -168,6 +174,14 @@ public final class OracleGuiService implements Listener {
         }
     }
 
+    @EventHandler
+    public void drag(InventoryDragEvent e) {
+        InventoryHolder holder = e.getView().getTopInventory().getHolder();
+        if (holder instanceof Holder || holder instanceof PreviewHolder || holder instanceof ExchangeHolder) {
+            e.setCancelled(true);
+        }
+    }
+
     private Relicary relicaryAt(int s) {
         int i = 0;
         for (Relicary r : relicaries.all()) {
@@ -187,9 +201,10 @@ public final class OracleGuiService implements Listener {
     }
 
     private void preview(Player p, Relicary r) {
-        Inventory i = Bukkit.createInventory(new Holder(), 54, MessageUtils.parse("<gold>Prophecy: " + r.name()));
+        Inventory i = Bukkit.createInventory(new PreviewHolder(), 54, MessageUtils.parse("<gold>Prophecy: " + r.name()));
         int s = 0;
         for (OracleReward reward : r.rewards()) {
+            if (s >= 54) break;
             i.setItem(s++, new ItemBuilder(reward.material())
                     .name("<gold>" + reward.name())
                     .lore("<gray>Rarity: <yellow>" + reward.rarity(), "<gray>Weight: " + reward.weight())
@@ -215,6 +230,10 @@ public final class OracleGuiService implements Listener {
     }
 
     private static final class Holder implements InventoryHolder {
+        public Inventory getInventory() { return null; }
+    }
+
+    static final class PreviewHolder implements InventoryHolder {
         public Inventory getInventory() { return null; }
     }
 
